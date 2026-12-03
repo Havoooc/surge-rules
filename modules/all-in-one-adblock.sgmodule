@@ -1,10 +1,10 @@
 #!name=Havoc全能去广告合集
-#!desc=版本 v2026.11.22.1｜整合仓库内去广告模块、HTTPDNS 稳妥拦截与国内银行 VPN 兼容；保留独立模块以便排错和回退。
+#!desc=版本 v2026.12.03.1｜整合仓库内去广告模块、HTTPDNS 稳妥拦截与国内银行 VPN 兼容；保留独立模块以便排错和回退。
 #!author=Havoooc
 #!category=去广告
 #!homepage=https://github.com/Havoooc/surge-rules
 #!icon=https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Advertising.png
-#!date=2026-11-22
+#!date=2026-12-03
 #!arguments=贴吧隐藏推荐页视频帖子:false
 #!arguments-desc=- 贴吧隐藏推荐页视频帖子：[true, false]，默认关闭。
 
@@ -49,9 +49,13 @@ DOMAIN-SUFFIX,lx.meituan.net,REJECT,extended-matching,pre-matching
 DOMAIN,tte.meituan.com,REJECT,extended-matching,pre-matching
 
 # > 抖音去开屏广告
-# 明确的字节广告素材域名；不使用 pglstatp、snssdk 等宽泛关键词规则。
+# 明确的字节广告素材与埋点域名；不使用 pglstatp、snssdk 等宽泛关键词规则。
 DOMAIN,lf-ad-ies.bytecdn.cn,REJECT,extended-matching,pre-matching
+DOMAIN,ad.zijieapi.com,REJECT,extended-matching,pre-matching
+DOMAIN,applog.zijieapi.com,REJECT,extended-matching,pre-matching
 DOMAIN-SUFFIX,byteadverts.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,ad.toutiao.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,dsp.toutiao.com,REJECT,extended-matching,pre-matching
 AND,((DOMAIN-KEYWORD,-ad-),(DOMAIN-SUFFIX,byteimg.com)),REJECT,extended-matching,pre-matching
 
 # > 东方财富去广告
