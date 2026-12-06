@@ -1,7 +1,7 @@
 /**
  * 网络信息面板 (Surge 5 深度定制重构版)
- * 简洁显示网络环境、国内直连、中转入口、代理落地与实际策略。
- * 支持网络变动后台提醒（Event: network-changed）与持久化中转归属地缓存。
+ * 简洁显示网络环境、国内直连、代理出口与实际节点。
+ * 支持网络变动后台提醒（Event: network-changed）。
  * 
  * 原作者: @xream @keywos
  * 重构优化: Havoooc (无 IP 展示、中文化链路摘要、精确策略识别、网络切换通知与接口超时保护)
@@ -97,8 +97,9 @@ function formatLoc(p, c) {
 const GEO_ZH = {
   'united states': '美国', 'california': '加利福尼亚', 'los angeles': '洛杉矶',
   'san jose': '圣何塞', 'seattle': '西雅图', 'new york': '纽约',
-  'japan': '日本', 'tokyo': '东京', 'tokyo-to': '东京', 'osaka': '大阪',
-  'singapore': '新加坡', 'hong kong': '香港', 'taiwan': '台湾',
+  'japan': '日本', 'tokyo': '东京', 'tokyo-to': '东京', '東京都': '东京',
+  'osaka': '大阪', '大阪府': '大阪', 'kyoto': '京都', '京都府': '京都',
+  'singapore': '新加坡', 'hong kong': '香港', 'taiwan': '台湾', '台灣': '台湾', '臺灣': '台湾',
   'south korea': '韩国', 'seoul': '首尔', 'germany': '德国',
   'frankfurt': '法兰克福', 'united kingdom': '英国', 'london': '伦敦',
   'netherlands': '荷兰', 'amsterdam': '阿姆斯特丹', 'canada': '加拿大',
@@ -108,8 +109,10 @@ const GEO_ZH = {
 function toChineseGeo(value) {
   const text = String(value || '').trim();
   if (!text) return '';
+  const mapped = GEO_ZH[text.toLowerCase()];
+  if (mapped) return mapped;
   if (/[\u3400-\u9fff]/.test(text)) return text;
-  return GEO_ZH[text.toLowerCase()] || '';
+  return '';
 }
 
 function formatDetailedLoc(country, region, city) {
@@ -207,8 +210,8 @@ async function getDomesticInfo() {
   return null;
 }
 
-// 获取代理落地出口信息；唯一探测标识用于精确匹配本次 Surge 请求记录。
-async function getLandingInfo(probeToken, policy) {
+// 获取代理出口信息；唯一探测标识用于精确匹配本次 Surge 请求记录。
+async function getProxyInfo(probeToken, policy) {
   try {
     const options = {
       url: 'https://ipwho.is/?lang=zh-CN&surge_probe=' + encodeURIComponent(probeToken),
@@ -231,71 +234,6 @@ async function getLandingInfo(probeToken, policy) {
   } catch (e) {}
 
   return null;
-}
-
-// 查询中转入口 IP 的详细归属信息（带 1 小时持久化缓存）
-async function getRelayInfo(ip) {
-  if (!ip) return null;
-
-  const CACHE_KEY = 'network_info_relay_cache';
-  const ONE_HOUR = 3600 * 1000;
-  let cache = {};
-
-  try {
-    const raw = $persistentStore.read(CACHE_KEY);
-    if (raw) cache = JSON.parse(raw);
-    if (cache[ip] && (Date.now() - cache[ip].time < ONE_HOUR)) {
-      if (cache[ip].data) return { ...cache[ip].data, ip };
-      return { ip, loc: cache[ip].loc || '' };
-    }
-  } catch (e) {}
-
-  let data = null;
-  try {
-    const res = await httpGet({
-      url: 'https://ipwho.is/' + encodeURIComponent(ip) + '?lang=zh-CN',
-      headers: { 'User-Agent': 'Mozilla/5.0' }
-    });
-    if (res.body) {
-      const json = JSON.parse(res.body);
-      if (json.success !== false && json.ip) {
-        data = {
-          ip,
-          countryCode: json.country_code || '',
-          country: json.country || '',
-          region: json.region || '',
-          city: json.city || '',
-          loc: formatDetailedLoc(json.country, json.region, json.city)
-        };
-      }
-    }
-  } catch (e) {}
-
-
-  if (data) {
-    try {
-      cache[ip] = { data, time: Date.now() };
-      const entries = Object.keys(cache);
-      if (entries.length > 32) {
-        entries
-          .sort((a, b) => (cache[a].time || 0) - (cache[b].time || 0))
-          .slice(0, entries.length - 32)
-          .forEach(key => delete cache[key]);
-      }
-      $persistentStore.write(JSON.stringify(cache), CACHE_KEY);
-    } catch (e) {}
-  }
-
-  return data || { ip, loc: '' };
-}
-
-function extractProxyAddress(remoteAddress) {
-  if (!remoteAddress || !remoteAddress.includes('(Proxy)')) return '';
-  const raw = remoteAddress.replace(/\s*\(Proxy\)\s*/, '').trim();
-  const bracketed = raw.match(/^\[([^\]]+)\](?::\d+)?$/);
-  if (bracketed) return bracketed[1];
-  if (/^[^:]+:\d+$/.test(raw)) return raw.replace(/:\d+$/, '');
-  return raw;
 }
 
 function extractActualPolicy(request) {
@@ -326,24 +264,21 @@ function getRecentPolicy(probeToken) {
     };
 
     if (typeof $httpAPI === 'undefined') {
-      return finish({ policy: '', entrance: '' });
+      return finish('');
     }
 
-    setTimeout(() => finish({ policy: '', entrance: '' }), 1200);
+    setTimeout(() => finish(''), 1200);
 
     $httpAPI('GET', '/v1/requests/recent', null, (res) => {
       try {
         const reqs = (res && res.requests) || [];
         const proxyReq = reqs.find(r => String(r.URL || '').includes(probeToken));
         if (proxyReq) {
-          return finish({
-            policy: extractActualPolicy(proxyReq),
-            entrance: extractProxyAddress(proxyReq.remoteAddress)
-          });
+          return finish(extractActualPolicy(proxyReq));
         }
-        finish({ policy: '', entrance: '' });
+        finish('');
       } catch (e) {
-        finish({ policy: '', entrance: '' });
+        finish('');
       }
     });
   });
@@ -399,55 +334,29 @@ function getRecentPolicy(probeToken) {
   const probeToken = 'network-info-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
   const tasks = [
     getDomesticInfo(),
-    getLandingInfo(probeToken, proxyPolicy),
+    getProxyInfo(probeToken, proxyPolicy),
     showRTT ? getDomesticRTT() : Promise.resolve(null),
     showRTT ? getNodeRTT(proxyPolicy) : Promise.resolve(null)
   ];
 
-  const [direct, landing, baiduRTT, nodeRTT] = await Promise.all(tasks);
-  const { policy, entrance } = await getRecentPolicy(probeToken);
+  const [direct, proxyExit, baiduRTT, nodeRTT] = await Promise.all(tasks);
+  const policy = await getRecentPolicy(probeToken);
 
-  // 3. 研判并查询中转入口节点
-  let relayData = null;
-  const sameExit = Boolean(landing && direct && landing.ip === direct.ip);
+  // 3. 判定直连或代理模式并组装格式化文本
+  const sameExit = Boolean(proxyExit && direct && proxyExit.ip === direct.ip);
   const isDirectMode = policy === 'DIRECT' || sameExit;
-  const hasDistinctEntrance = entrance && 
-                              landing && 
-                              entrance !== landing.ip && 
-                              (!direct || entrance !== direct.ip);
+  const flag = isDirectMode ? '🔀' : (proxyExit ? getFlag(proxyExit.countryCode) : '🌐');
 
-  if (!isDirectMode && hasDistinctEntrance) {
-    relayData = await getRelayInfo(entrance);
-  }
-
-  // 4. 组装格式化文本
-  const flag = landing ? getFlag(landing.countryCode) : '🌐';
-  
-  // 国内直连显示地区与运营商；中转、落地继续保持简洁。
   const directLoc = direct ? formatLoc(direct.province, direct.city) : '';
   const directSummary = direct
     ? `${directLoc || '中国大陆'}${direct.isp ? ' · ' + direct.isp : ''}`
     : '信息获取失败';
 
-  // 中转入口仅保留中文地区
-  let relaySummary = '';
+  let proxySummary = '信息获取失败';
   if (isDirectMode) {
-    relaySummary = '未启用代理';
-  } else if (relayData && relayData.loc) {
-    relaySummary = relayData.loc;
-  } else {
-    relaySummary = '未检测到独立中转';
-  }
-
-  // 代理落地仅保留中文地区
-  let landingSummary = '信息获取失败';
-  if (landing) {
-    if (direct && landing.ip === direct.ip) {
-      landingSummary = '与直连相同';
-    } else {
-      const landingLoc = formatDetailedLoc(landing.country, landing.region, landing.city);
-      landingSummary = landingLoc || '境外出口';
-    }
+    proxySummary = '未启用代理';
+  } else if (proxyExit) {
+    proxySummary = formatDetailedLoc(proxyExit.country, proxyExit.region, proxyExit.city) || '境外出口';
   }
 
   // 实际节点行：仅在探测失败时显示未识别，不再回退显示上层策略组。
@@ -455,20 +364,11 @@ function getRecentPolicy(probeToken) {
     ? '直连'
     : (policy || (sameExit ? '直连' : '未识别'));
 
-  // 5. 层次化分段排版（两段式，中间空行，呼吸感更足）
-  let routeSection = [];
-  if (isDirectMode) {
-    routeSection = [
-      `🇨🇳 直连：${directSummary}`,
-      `🔀 代理：未启用代理`
-    ];
-  } else {
-    routeSection = [
-      `🇨🇳 直连：${directSummary}`,
-      `🔀 中转：${relaySummary}`
-    ];
-    routeSection.push(`${flag} 落地：${landingSummary}`);
-  }
+  // 4. 层次化分段排版（两段式，中间空行，呼吸感更足）
+  const routeSection = [
+    `🇨🇳 直连：${directSummary}`,
+    `${flag} 代理：${proxySummary}`
+  ];
 
   const accessType = formatAccessType(ssid, radio, primaryInterface);
   const infoSection = [
@@ -489,7 +389,7 @@ function getRecentPolicy(probeToken) {
   const panelContent = [routeSection.join('\n'), infoSection.join('\n')].join('\n\n');
   const panelTitle = `📶 ${accessType}`;
 
-  // 6. 网络变动事件处理 (Event: network-changed)
+  // 5. 网络变动事件处理 (Event: network-changed)
   if (isEvent) {
     let lastState = null;
     try {
@@ -497,12 +397,12 @@ function getRecentPolicy(probeToken) {
       if (saved) lastState = JSON.parse(saved);
     } catch (e) {}
 
+    const prevProxyIP = lastState ? (lastState.proxyIP !== undefined ? lastState.proxyIP : (lastState.landingIP || '')) : '';
     const currentState = {
       ssid: ssid,
       interface: primaryInterface,
       directIP: direct ? direct.ip : (lastState ? lastState.directIP : ''),
-      entrance: entrance || (lastState ? lastState.entrance : ''),
-      landingIP: landing ? landing.ip : (lastState ? lastState.landingIP : ''),
+      proxyIP: proxyExit ? proxyExit.ip : prevProxyIP,
       policy: policyStr
     };
 
@@ -510,21 +410,17 @@ function getRecentPolicy(probeToken) {
                       lastState.ssid !== currentState.ssid || 
                       lastState.interface !== currentState.interface ||
                       lastState.directIP !== currentState.directIP || 
-                      lastState.landingIP !== currentState.landingIP ||
-                      lastState.entrance !== currentState.entrance ||
+                      prevProxyIP !== currentState.proxyIP ||
                       lastState.policy !== currentState.policy);
 
     $persistentStore.write(JSON.stringify(currentState), 'network_info_last_state');
     if (isChanged && arg.NOTIFY === '1') {
         const subTitle = `${accessType} ｜ ${policyStr}`;
-        const notifyLines = [`直连：${directSummary}`];
-        if (isDirectMode) {
-          notifyLines.push('代理：未启用代理');
-        } else {
-          notifyLines.push(`中转：${relaySummary}`);
-          notifyLines.push(`落地：${landingSummary}`);
-        }
-        notifyLines.push(`节点：${policyStr}`);
+        const notifyLines = [
+          `直连：${directSummary}`,
+          `代理：${proxySummary}`,
+          `节点：${policyStr}`
+        ];
         if (showRTT) {
           notifyLines.push(`延迟：国内 ${baiduRTT !== null ? `${baiduRTT} 毫秒` : '超时'}，代理 ${nodeRTT !== null ? `${nodeRTT} 毫秒` : '超时'}`);
         }
@@ -540,13 +436,12 @@ function getRecentPolicy(probeToken) {
       ssid,
       interface: primaryInterface,
       directIP: direct ? direct.ip : '',
-      entrance: entrance || '',
-      landingIP: landing ? landing.ip : '',
+      proxyIP: proxyExit ? proxyExit.ip : '',
       policy: policyStr
     }), 'network_info_last_state');
   } catch (e) {}
 
-  // 7. 面板正常展示
+  // 6. 面板正常展示
   $done({
     title: panelTitle,
     content: panelContent,
