@@ -1,6 +1,6 @@
 /**
  * 网络信息面板 (Surge 5 深度定制重构版)
- * 简洁显示网络环境、国内直连、代理出口与实际节点。
+ * 简洁显示网络环境、国内直连、链式前置专线、代理出口与实际节点。
  * 支持网络变动后台提醒（Event: network-changed）。
  * 
  * 原作者: @xream @keywos
@@ -236,21 +236,48 @@ async function getProxyInfo(probeToken, policy) {
   return null;
 }
 
-function extractActualPolicy(request) {
-  if (!request) return '';
+function extractRouteDetails(request) {
+  if (!request) return { policy: '', relay: '' };
+  const notes = Array.isArray(request.notes) ? request.notes.map(String) : [];
+
+  let setUpVia = '';
+  let underlyingVia = '';
+  let hasUnderlying = false;
+  let decisionLeaf = '';
+
+  for (let i = 0; i < notes.length; i++) {
+    const line = notes[i];
+    if (/Use underlying proxy:/i.test(line)) hasUnderlying = true;
+    const underlyingMatch = line.match(/Underlying proxy connection to (.+?) established$/i);
+    if (underlyingMatch && underlyingMatch[1]) {
+      hasUnderlying = true;
+      underlyingVia = underlyingMatch[1].trim();
+    }
+    const viaMatch = line.match(/Set up connection #\d+ via (.+)$/i);
+    if (viaMatch && viaMatch[1]) setUpVia = viaMatch[1].trim();
+    const pathMatch = line.match(/Policy decision path:\s*(.+)$/i);
+    if (pathMatch && pathMatch[1]) {
+      const parts = pathMatch[1].split('->').map(s => s.trim()).filter(Boolean);
+      if (parts.length > 0) decisionLeaf = parts[parts.length - 1];
+    }
+  }
+
   const explicit = request.policyRealName ||
                    request.finalPolicyName ||
                    request.actualPolicyName ||
                    request.selectedPolicyName;
-  if (explicit) return explicit;
 
-  const notes = Array.isArray(request.notes) ? request.notes : [];
-  for (let i = notes.length - 1; i >= 0; i--) {
-    const match = String(notes[i]).match(/Set up connection #\d+ via (.+)$/i);
-    if (match && match[1]) return match[1].trim();
+  if (hasUnderlying) {
+    const policy = explicit || decisionLeaf || request.policyName || setUpVia || '';
+    const relayCandidate = underlyingVia || setUpVia;
+    const relay = relayCandidate && relayCandidate !== policy ? relayCandidate : '';
+    return { policy, relay };
   }
 
-  return request.policyName || '';
+  return {
+    policy: explicit || setUpVia || decisionLeaf || request.policyName || '',
+    relay: ''
+  };
 }
 
 // 精确匹配本次探测请求；内部接口无响应时在 1.2 秒后降级。
@@ -264,21 +291,21 @@ function getRecentPolicy(probeToken) {
     };
 
     if (typeof $httpAPI === 'undefined') {
-      return finish('');
+      return finish({ policy: '', relay: '' });
     }
 
-    setTimeout(() => finish(''), 1200);
+    setTimeout(() => finish({ policy: '', relay: '' }), 1200);
 
     $httpAPI('GET', '/v1/requests/recent', null, (res) => {
       try {
         const reqs = (res && res.requests) || [];
         const proxyReq = reqs.find(r => String(r.URL || '').includes(probeToken));
         if (proxyReq) {
-          return finish(extractActualPolicy(proxyReq));
+          return finish(extractRouteDetails(proxyReq));
         }
-        finish('');
+        finish({ policy: '', relay: '' });
       } catch (e) {
-        finish('');
+        finish({ policy: '', relay: '' });
       }
     });
   });
@@ -340,11 +367,12 @@ function getRecentPolicy(probeToken) {
   ];
 
   const [direct, proxyExit, baiduRTT, nodeRTT] = await Promise.all(tasks);
-  const policy = await getRecentPolicy(probeToken);
+  const { policy, relay } = await getRecentPolicy(probeToken);
 
   // 3. 判定直连或代理模式并组装格式化文本
   const sameExit = Boolean(proxyExit && direct && proxyExit.ip === direct.ip);
   const isDirectMode = policy === 'DIRECT' || sameExit;
+  const activeRelay = !isDirectMode ? relay : '';
   const flag = isDirectMode ? '🔀' : (proxyExit ? getFlag(proxyExit.countryCode) : '🌐');
 
   const directLoc = direct ? formatLoc(direct.province, direct.city) : '';
@@ -367,6 +395,7 @@ function getRecentPolicy(probeToken) {
   // 4. 层次化分段排版（两段式，中间空行，呼吸感更足）
   const routeSection = [
     `🇨🇳 直连：${directSummary}`,
+    ...(activeRelay ? [`🔀 前置：${activeRelay}`] : []),
     `${flag} 代理：${proxySummary}`
   ];
 
@@ -398,11 +427,13 @@ function getRecentPolicy(probeToken) {
     } catch (e) {}
 
     const prevProxyIP = lastState ? (lastState.proxyIP !== undefined ? lastState.proxyIP : (lastState.landingIP || '')) : '';
+    const prevRelay = lastState ? (lastState.relay || '') : '';
     const currentState = {
       ssid: ssid,
       interface: primaryInterface,
       directIP: direct ? direct.ip : (lastState ? lastState.directIP : ''),
       proxyIP: proxyExit ? proxyExit.ip : prevProxyIP,
+      relay: activeRelay,
       policy: policyStr
     };
 
@@ -411,6 +442,7 @@ function getRecentPolicy(probeToken) {
                       lastState.interface !== currentState.interface ||
                       lastState.directIP !== currentState.directIP || 
                       prevProxyIP !== currentState.proxyIP ||
+                      prevRelay !== currentState.relay ||
                       lastState.policy !== currentState.policy);
 
     $persistentStore.write(JSON.stringify(currentState), 'network_info_last_state');
@@ -418,6 +450,7 @@ function getRecentPolicy(probeToken) {
         const subTitle = `${accessType} ｜ ${policyStr}`;
         const notifyLines = [
           `直连：${directSummary}`,
+          ...(activeRelay ? [`前置：${activeRelay}`] : []),
           `代理：${proxySummary}`,
           `节点：${policyStr}`
         ];
@@ -437,6 +470,7 @@ function getRecentPolicy(probeToken) {
       interface: primaryInterface,
       directIP: direct ? direct.ip : '',
       proxyIP: proxyExit ? proxyExit.ip : '',
+      relay: activeRelay,
       policy: policyStr
     }), 'network_info_last_state');
   } catch (e) {}
