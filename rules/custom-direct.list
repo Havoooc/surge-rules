@@ -27,10 +27,8 @@ DOMAIN-SUFFIX,quickconnect.cn
 # 自建节点与线路机：防止管理连接被代理后形成回环（IPv4/IPv6）
 IP-CIDR,23.236.72.44/32,no-resolve
 IP-CIDR,45.142.125.101/32,no-resolve
-IP-CIDR,103.112.1.35/32,no-resolve
 IP-CIDR6,2a12:a301:2001::10dd/128,no-resolve
 IP-CIDR6,2602:f656:5::2a3/128,no-resolve
-DOMAIN,jp-gomami-1.havooc.cc
 
 # Nosla 管理入口：避免 SSH 被 FINAL 代理后回连节点自身
 DOMAIN,us-nosla-1.havooc.cc
