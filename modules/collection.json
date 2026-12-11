@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.03.1",
-  "date": "2026-12-03",
+  "version": "2026.12.11.1",
+  "date": "2026-12-11",
   "modules": [
     "12306-adblock.sgmodule",
     "amap-adblock.sgmodule",
@@ -15,14 +15,12 @@
     "eastmoney-adblock.sgmodule",
     "hema-adblock.sgmodule",
     "httpdns-block-safe.sgmodule",
-    "jd-adblock.sgmodule",
     "jin10.sgmodule",
     "kfc-adblock.sgmodule",
     "luckincoffee-adblock.sgmodule",
     "meituan-adblock.sgmodule",
     "mijia.sgmodule",
     "netease-music-adblock.sgmodule",
-    "pinduoduo-adblock.sgmodule",
     "qqmusic-adblock.sgmodule",
     "smzdm-adblock.sgmodule",
     "taobao-adblock.sgmodule",
@@ -37,5 +35,48 @@
     "ximalaya-adblock.sgmodule",
     "zhihu-adblock.sgmodule",
     "zhuanzhuan-adblock.sgmodule"
-  ]
+  ],
+  "omit": {
+    "hema-adblock.sgmodule": {
+      "Map Local": [
+        "^https:\\/\\/acs-m\\.freshippo\\.com\\/gw\\/mtop\\.wdk\\.sg\\.queryinnerpage\\/ data-type=text data=\"{}\" status-code=200 header=\"Content-Type:application/json\"",
+        "^https:\\/\\/acs-m\\.freshippo\\.com\\/gw\\/mtop\\.wdk\\.sg\\.querysinglescene\\/ data-type=text data=\"{}\" status-code=200 header=\"Content-Type:application/json\"",
+        "^https:\\/\\/acs-m\\.freshippo\\.com\\/gw\\/mtop\\.wdk\\.melon\\.collocation\\/ data-type=text data=\"{}\" status-code=200 header=\"Content-Type:application/json\"",
+        "^https:\\/\\/acs-m\\.freshippo\\.com\\/gw\\/mtop\\.wdk\\.fc\\.recommend\\.feedscommondservice\\/ data-type=text data=\"{}\" status-code=200 header=\"Content-Type:application/json\""
+      ]
+    },
+    "taobao-adblock.sgmodule": {
+      "Rule": [
+        "# 阻止 QUIC 避免穿透 MITM",
+        "AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN-SUFFIX,taobao.com)),REJECT-NO-DROP",
+        "DOMAIN-SUFFIX,tunion-api.m.taobao.com,REJECT,extended-matching,pre-matching",
+        "DOMAIN,h-adashx.ut.taobao.com,REJECT,extended-matching,pre-matching"
+      ],
+      "Map Local": [
+        "^https?:\\/\\/acs\\.m\\.taobao\\.com\\/gw\\/mtop\\.alibaba\\.advertisementservice\\.getadv(?:\\/|\\?).*$ data-type=text data=\"{}\" status-code=200 header=\"Content-Type:application/json\"",
+        "^https?:\\/\\/acs\\.m\\.taobao\\.com\\/gw\\/mtop\\.alimama\\.etao\\.config\\.query\\/.*etao_advertise.*$ data-type=text data=\"{}\" status-code=200 header=\"Content-Type:application/json\"",
+        "^https?:\\/\\/acs\\.m\\.taobao\\.com\\/gw\\/mtop\\.etao\\.noah\\.query\\/.*tao_splash.*$ data-type=text data=\"{}\" status-code=200 header=\"Content-Type:application/json\"",
+        "^https?:\\/\\/acs\\.m\\.taobao\\.com\\/gw\\/mtop\\.o2o\\.ad\\.gateway\\.get(?:\\/|\\?).*$ data-type=text data=\"{}\" status-code=200 header=\"Content-Type:application/json\""
+      ],
+      "Script": [
+        "淘宝-开屏弹窗净化 = type=http-response,pattern=^https?:\\/\\/(?:guide-acs\\.m\\.taobao\\.com\\/gw\\/mtop\\.taobao\\.(?:cloudvideo\\.video\\.query|wireless\\.home\\.splash\\.awesome\\.get)|poplayer\\.template\\.alibaba\\.com\\/\\w+\\.json),requires-body=1,max-size=3145728,timeout=10,script-path=https://raw.githubusercontent.com/Havoooc/surge-rules/main/scripts/taobao-adblock.js"
+      ],
+      "MITM": [
+        "acs.m.taobao.com",
+        "guide-acs.m.taobao.com",
+        "poplayer.template.alibaba.com"
+      ]
+    },
+    "taobao-instant-adblock.sgmodule": {
+      "Rule": [
+        "DOMAIN,wgo.mmstat.com,REJECT,extended-matching,pre-matching",
+        "DOMAIN,h-adashx.ut.ele.me,REJECT,extended-matching,pre-matching"
+      ]
+    },
+    "wechat-mp-adblock.sgmodule": {
+      "Map Local": [
+        "^https:\\/\\/mp\\.weixin\\.qq\\.com\\/mp\\/(?:cps_product_info|getappmsgad|jsmonitor|masonryfeed|relatedarticle)\\? data-type=text data=\"{}\" status-code=200 header=\"Content-Type:application/json\""
+      ]
+    }
+  }
 }

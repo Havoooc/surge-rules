@@ -73,6 +73,27 @@ def parse_module(filepath, collection=False):
                 raise ValueError(f"{filepath}: unsupported {section} key")
     return meta, sections
 
+def filter_section_lines(fname, section_name, lines, omit_lines):
+    """按声明式清单精确剔除合集中与独立模块重复的条目，要求每条 omit 必须命中。"""
+    if not omit_lines:
+        return list(lines)
+    omit_set = set(omit_lines)
+    matched = set()
+    kept = []
+    for line in lines:
+        stripped = line.strip()
+        if stripped in omit_set:
+            matched.add(stripped)
+            continue
+        kept.append(line)
+    missing = [item for item in omit_lines if item not in matched]
+    if missing:
+        raise ValueError(f"{fname} [{section_name}]: unmatched omit entries: {missing}")
+    kept = clean_block(kept)
+    if not any(l.strip() and not l.lstrip().startswith("#") for l in kept):
+        return []
+    return kept
+
 def build(check=False):
     manifest = json.loads(Path(MODULES_DIR, "collection.json").read_text())
     version = manifest["version"]
@@ -85,6 +106,12 @@ def build(check=False):
         raise ValueError("Duplicate collection entries")
     if any(Path(name).name != name or not name.endswith(".sgmodule") for name in manifest["modules"]):
         raise ValueError("Invalid collection filename")
+    omit_config = manifest.get("omit", {})
+    if not isinstance(omit_config, dict):
+        raise ValueError("Invalid omit config; expected object")
+    unknown_omit = set(omit_config) - set(manifest["modules"])
+    if unknown_omit:
+        raise ValueError(f"omit references modules not in collection: {sorted(unknown_omit)}")
     parsed = []
 
     for path in module_files:
@@ -108,6 +135,13 @@ def build(check=False):
     scripts_by_module = []
 
     for fname, name, meta, sections in parsed:
+        mod_omit = omit_config.get(fname, {})
+        if not isinstance(mod_omit, dict):
+            raise ValueError(f"{fname}: invalid omit entry")
+        allowed_omit_sections = {"Rule", "URL Rewrite", "Map Local", "Body Rewrite", "Script", "MITM"}
+        if set(mod_omit) - allowed_omit_sections:
+            raise ValueError(f"{fname}: unsupported omit sections {set(mod_omit) - allowed_omit_sections}")
+
         # General
         if "General" in sections:
             for l in sections["General"]:
@@ -127,22 +161,27 @@ def build(check=False):
 
         # Rule
         if "Rule" in sections and sections["Rule"]:
-            block = []
-            for l in sections["Rule"]:
-                block.append(l)
-            rules_by_module.append((name, block))
+            block = filter_section_lines(fname, "Rule", sections["Rule"], mod_omit.get("Rule", []))
+            if block:
+                rules_by_module.append((name, block))
 
         # URL Rewrite
         if "URL Rewrite" in sections and sections["URL Rewrite"]:
-            rewrites_by_module.append((name, sections["URL Rewrite"]))
+            block = filter_section_lines(fname, "URL Rewrite", sections["URL Rewrite"], mod_omit.get("URL Rewrite", []))
+            if block:
+                rewrites_by_module.append((name, block))
 
         # Map Local
         if "Map Local" in sections and sections["Map Local"]:
-            map_locals_by_module.append((name, sections["Map Local"]))
+            block = filter_section_lines(fname, "Map Local", sections["Map Local"], mod_omit.get("Map Local", []))
+            if block:
+                map_locals_by_module.append((name, block))
 
         # Body Rewrite
         if "Body Rewrite" in sections and sections["Body Rewrite"]:
-            body_rewrites_by_module.append((name, sections["Body Rewrite"]))
+            block = filter_section_lines(fname, "Body Rewrite", sections["Body Rewrite"], mod_omit.get("Body Rewrite", []))
+            if block:
+                body_rewrites_by_module.append((name, block))
 
         # Script
         if "Script" in sections and sections["Script"]:
@@ -151,9 +190,13 @@ def build(check=False):
                 # 统一贴吧参数名
                 l = l.replace("{{{隐藏推荐页视频帖子}}}", "{{{贴吧隐藏推荐页视频帖子}}}")
                 cleaned_scripts.append(l)
-            scripts_by_module.append((name, cleaned_scripts))
+            cleaned_scripts = filter_section_lines(fname, "Script", cleaned_scripts, mod_omit.get("Script", []))
+            if cleaned_scripts:
+                scripts_by_module.append((name, cleaned_scripts))
 
         # MITM
+        omit_mitm = set(mod_omit.get("MITM", []))
+        matched_mitm = set()
         if "MITM" in sections:
             for l in sections["MITM"]:
                 stripped = l.strip()
@@ -161,8 +204,16 @@ def build(check=False):
                     parts = stripped.split("=", 1)[1].replace("%APPEND%", "").split(",")
                     for p in parts:
                         p = p.strip()
-                        if p and p not in mitm_hosts:
+                        if not p:
+                            continue
+                        if p in omit_mitm:
+                            matched_mitm.add(p)
+                            continue
+                        if p not in mitm_hosts:
                             mitm_hosts.append(p)
+        missing_mitm = [h for h in mod_omit.get("MITM", []) if h not in matched_mitm]
+        if missing_mitm:
+            raise ValueError(f"{fname} [MITM]: unmatched omit hosts: {missing_mitm}")
 
     out = []
     today = manifest["date"]
