@@ -1,7 +1,7 @@
 #!name=Red Pocket AT&T Wi-Fi Calling
 #!desc=仅供使用 Red Pocket GSMA（AT&T）的 iPhone 安装：接管运营商系统网络并为 AT&T Wi-Fi Calling 使用真实地址。需配合主配置中的 redpocket-att-wificalling.list 使用。
 #!author=Havoooc
-#!category=网络
+#!category=工具网络
 #!homepage=https://github.com/Havoooc/surge-rules
 #!icon=https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Phone.png
 #!date=2026-09-24

@@ -1,7 +1,7 @@
 #!name=网络信息面板
 #!desc=简洁显示直连、落地/代理出口与运营商、实际节点及协议（支持中转+WireGuard落地与链式代理）；不展示任何 IP，网络切换时自动通知。
 #!author=Havoooc；原作者 @xream @keywos
-#!category=工具
+#!category=工具网络
 #!homepage=https://github.com/Havoooc/surge-rules
 #!icon=https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Network.png
 #!date=2026-12-15
