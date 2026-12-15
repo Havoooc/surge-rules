@@ -1,15 +1,17 @@
 /**
  * 网络信息面板 (Surge 5 深度定制重构版)
- * 简洁显示网络环境、国内直连、链式前置专线、代理出口与实际节点。
+ * 简洁显示网络环境、国内直连、中转/WireGuard 落地拓扑、代理出口与运营商、分流策略与实际节点。
  * 支持网络变动后台提醒（Event: network-changed）。
- * 
+ *
  * 原作者: @xream @keywos
- * 重构优化: Havoooc (无 IP 展示、中文化链路摘要、精确策略识别、网络切换通知与接口超时保护)
+ * 重构优化: Havoooc (无 IP 展示、中转+落地拓扑识别、中文化地理与 ASN 摘要、双源容灾、网络切换通知)
  */
 
 const DEFAULT_ARGS = {
-  NOTIFY: '1',          // 1: 网络状态切换时发送通知 (默认); 0: 静默
+  NOTIFY: '1',          // 1: 网络状态切换时发送通知 (默认); 0: 关闭
   RTT: '0',             // 1: 测速显示往返延迟; 0: 不测速 (默认)
+  ISP: '1',             // 1: 显示代理/落地运营商与 ASN (默认); 0: 关闭
+  'GROUP-STATUS': '1',  // 1: 显示策略路径与 AI 分流组状态 (默认); 0: 关闭
   'PROXY-POLICY': 'AUTO',
   ICON: 'globe.asia.australia',
   'ICON-COLOR': '#007AFF'
@@ -33,6 +35,8 @@ if (typeof $argument !== 'undefined' && $argument) {
 }
 
 const showRTT = arg.RTT === '1';
+const showISP = arg.ISP !== '0';
+const showGroupStatus = arg['GROUP-STATUS'] !== '0';
 const proxyPolicy = arg['PROXY-POLICY'] && arg['PROXY-POLICY'].toUpperCase() !== 'AUTO'
   ? arg['PROXY-POLICY']
   : '';
@@ -95,29 +99,67 @@ function formatLoc(p, c) {
 }
 
 const GEO_ZH = {
-  'united states': '美国', 'california': '加利福尼亚', 'los angeles': '洛杉矶',
-  'san jose': '圣何塞', 'seattle': '西雅图', 'new york': '纽约',
-  'japan': '日本', 'tokyo': '东京', 'tokyo-to': '东京', '東京都': '东京',
+  'united states': '美国', 'us': '美国',
+  'california': '加州', '加利福尼亚州': '加州', '加利福尼亞州': '加州',
+  'los angeles': '洛杉矶', '洛杉磯': '洛杉矶',
+  'san jose': '圣何塞', '聖荷西': '圣何塞', '聖何塞': '圣何塞',
+  'santa clara': '圣克拉拉', 'silicon valley': '硅谷', 'san francisco': '旧金山', '舊金山': '旧金山',
+  'seattle': '西雅图', '西雅圖': '西雅图', 'washington': '华盛顿州',
+  'new york': '纽约', '紐約': '纽约', 'dallas': '达拉斯', '達拉斯': '达拉斯',
+  'nevada': '内华达', 'las vegas': '拉斯维加斯', 'utah': '犹他', 'salt lake city': '盐湖城',
+  'virginia': '弗吉尼亚', 'ashburn': '阿什本', 'oregon': '俄勒冈',
+  'japan': '日本', 'jp': '日本', 'tokyo': '东京', 'tokyo-to': '东京', '東京都': '东京', '东京都': '东京',
   'osaka': '大阪', '大阪府': '大阪', 'kyoto': '京都', '京都府': '京都',
-  'singapore': '新加坡', 'hong kong': '香港', 'taiwan': '台湾', '台灣': '台湾', '臺灣': '台湾',
-  'south korea': '韩国', 'seoul': '首尔', 'germany': '德国',
-  'frankfurt': '法兰克福', 'united kingdom': '英国', 'london': '伦敦',
-  'netherlands': '荷兰', 'amsterdam': '阿姆斯特丹', 'canada': '加拿大',
-  'australia': '澳大利亚'
+  'singapore': '新加坡', 'sg': '新加坡',
+  'hong kong': '香港', 'hk': '香港',
+  'taiwan': '台湾', 'tw': '台湾', '台灣': '台湾', '臺灣': '台湾', 'taipei': '台北', '臺北': '台北',
+  'south korea': '韩国', 'kr': '韩国', 'seoul': '首尔',
+  'germany': '德国', 'de': '德国', 'frankfurt': '法兰克福',
+  'united kingdom': '英国', 'gb': '英国', 'london': '伦敦',
+  'netherlands': '荷兰', 'nl': '荷兰', 'amsterdam': '阿姆斯特丹',
+  'canada': '加拿大', 'ca': '加拿大', 'toronto': '多伦多', 'vancouver': '温哥华',
+  'australia': '澳大利亚', 'au': '澳大利亚', 'sydney': '悉尼'
 };
+
+// 这些国家/地区已有国旗直观表明归属，有省/市信息时可省略国家名，让手机端单行更清爽
+const REDUNDANT_COUNTRY_NAMES = new Set(['美国', '日本', '中国', '香港', '台湾', '新加坡', '韩国']);
 
 function toChineseGeo(value) {
   const text = String(value || '').trim();
   if (!text) return '';
-  const mapped = GEO_ZH[text.toLowerCase()];
+  const mapped = GEO_ZH[text] || GEO_ZH[text.toLowerCase()];
   if (mapped) return mapped;
-  if (/[\u3400-\u9fff]/.test(text)) return text;
-  return '';
+  return text;
 }
 
 function formatDetailedLoc(country, region, city) {
-  const parts = [country, region, city].map(toChineseGeo).filter(Boolean);
-  return parts.filter((value, index) => parts.indexOf(value) === index).join(' ');
+  const normCountry = toChineseGeo(country);
+  const locParts = [region, city]
+    .map(toChineseGeo)
+    .filter(Boolean)
+    .filter((value, index, arr) => arr.indexOf(value) === index);
+
+  if (locParts.length > 0 && REDUNDANT_COUNTRY_NAMES.has(normCountry)) {
+    return locParts.filter(v => v !== normCountry).join(' ') || normCountry;
+  }
+
+  const all = [normCountry, ...locParts].filter(Boolean);
+  return all.filter((value, index) => all.indexOf(value) === index).join(' ');
+}
+
+function cleanProxyISP(org, isp, asn) {
+  const tidy = (s) => String(s || '')
+    .replace(/(?:,\s*|\s+)(?:LLC|INC\.?|Incorporated|Corporation|Corp\.?|Limited|Ltd\.?|Co\.?,?\s*Ltd\.?|GmbH|S\.A\.|B\.V\.)$/ig, '')
+    .replace(/\s+(?:Communications|Cloud Services)$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const cleanIsp = tidy(isp);
+  const cleanOrg = tidy(org);
+  const label = cleanIsp || (/^private customer$/i.test(cleanOrg) ? '' : cleanOrg);
+  if (!label && !asn) return '';
+  if (!label) return `AS${asn}`;
+  return asn ? `${label} (AS${asn})` : label;
 }
 
 function formatAccessType(ssid, radio, primaryInterface) {
@@ -212,22 +254,54 @@ async function getDomesticInfo() {
 
 // 获取代理出口信息；唯一探测标识用于精确匹配本次 Surge 请求记录。
 async function getProxyInfo(probeToken, policy) {
+  const tokenParam = encodeURIComponent(probeToken);
+  const headers = { 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' };
+
   try {
     const options = {
-      url: 'https://ipwho.is/?lang=zh-CN&surge_probe=' + encodeURIComponent(probeToken),
-      headers: { 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' }
+      url: `https://ipwho.is/?lang=zh-CN&surge_probe=${tokenParam}`,
+      headers
     };
     if (policy) options.policy = policy;
     const res = await httpGet(options);
     if (res.body) {
       const json = JSON.parse(res.body);
       if (json.success !== false && json.ip) {
+        const conn = json.connection || {};
         return {
           ip: json.ip,
           countryCode: json.country_code,
           country: json.country || '',
           region: json.region || '',
-          city: json.city || ''
+          city: json.city || '',
+          org: conn.org || '',
+          isp: conn.isp || '',
+          asn: conn.asn || ''
+        };
+      }
+    }
+  } catch (e) {}
+
+  // 主源超时或限流时自动回退 ip.sb，同样携带 surge_probe 以便反查实际节点
+  try {
+    const options = {
+      url: `https://api.ip.sb/geoip?surge_probe=${tokenParam}`,
+      headers
+    };
+    if (policy) options.policy = policy;
+    const res = await httpGet(options);
+    if (res.body) {
+      const json = JSON.parse(res.body);
+      if (json.ip) {
+        return {
+          ip: json.ip,
+          countryCode: json.country_code,
+          country: json.country || '',
+          region: json.region || '',
+          city: json.city || '',
+          org: json.organization || '',
+          isp: json.isp || json.asn_organization || '',
+          asn: json.asn || ''
         };
       }
     }
@@ -237,13 +311,13 @@ async function getProxyInfo(probeToken, policy) {
 }
 
 function extractRouteDetails(request) {
-  if (!request) return { policy: '', relay: '' };
+  if (!request) return { policy: '', relay: '', decisionPath: [] };
   const notes = Array.isArray(request.notes) ? request.notes.map(String) : [];
 
   let setUpVia = '';
   let underlyingVia = '';
   let hasUnderlying = false;
-  let decisionLeaf = '';
+  let decisionPath = [];
 
   for (let i = 0; i < notes.length; i++) {
     const line = notes[i];
@@ -257,11 +331,11 @@ function extractRouteDetails(request) {
     if (viaMatch && viaMatch[1]) setUpVia = viaMatch[1].trim();
     const pathMatch = line.match(/Policy decision path:\s*(.+)$/i);
     if (pathMatch && pathMatch[1]) {
-      const parts = pathMatch[1].split('->').map(s => s.trim()).filter(Boolean);
-      if (parts.length > 0) decisionLeaf = parts[parts.length - 1];
+      decisionPath = pathMatch[1].split('->').map(s => s.trim()).filter(Boolean);
     }
   }
 
+  const decisionLeaf = decisionPath.length > 0 ? decisionPath[decisionPath.length - 1] : '';
   const explicit = request.policyRealName ||
                    request.finalPolicyName ||
                    request.actualPolicyName ||
@@ -271,44 +345,115 @@ function extractRouteDetails(request) {
     const policy = explicit || decisionLeaf || request.policyName || setUpVia || '';
     const relayCandidate = underlyingVia || setUpVia;
     const relay = relayCandidate && relayCandidate !== policy ? relayCandidate : '';
-    return { policy, relay };
+    return { policy, relay, decisionPath };
   }
 
   return {
     policy: explicit || setUpVia || decisionLeaf || request.policyName || '',
-    relay: ''
+    relay: '',
+    decisionPath
   };
 }
 
-// 精确匹配本次探测请求；内部接口无响应时在 1.2 秒后降级。
-function getRecentPolicy(probeToken) {
+function httpApiGet(path, timeoutMs = 800) {
   return new Promise((resolve) => {
     let settled = false;
-    const finish = result => {
+    const finish = (val) => {
       if (settled) return;
       settled = true;
-      resolve(result);
+      resolve(val);
     };
-
-    if (typeof $httpAPI === 'undefined') {
-      return finish({ policy: '', relay: '' });
+    if (typeof $httpAPI === 'undefined') return finish(null);
+    setTimeout(() => finish(null), timeoutMs);
+    try {
+      $httpAPI('GET', path, null, (res) => finish(res || null));
+    } catch (e) {
+      finish(null);
     }
-
-    setTimeout(() => finish({ policy: '', relay: '' }), 1200);
-
-    $httpAPI('GET', '/v1/requests/recent', null, (res) => {
-      try {
-        const reqs = (res && res.requests) || [];
-        const proxyReq = reqs.find(r => String(r.URL || '').includes(probeToken));
-        if (proxyReq) {
-          return finish(extractRouteDetails(proxyReq));
-        }
-        finish({ policy: '', relay: '' });
-      } catch (e) {
-        finish({ policy: '', relay: '' });
-      }
-    });
   });
+}
+
+// 精确匹配本次探测请求；内部接口无响应时在 1.2 秒后降级。
+async function getRecentPolicy(probeToken) {
+  const res = await httpApiGet('/v1/requests/recent', 1200);
+  try {
+    const reqs = (res && res.requests) || [];
+    const proxyReq = reqs.find(r => String(r.URL || '').includes(probeToken));
+    if (proxyReq) return extractRouteDetails(proxyReq);
+  } catch (e) {}
+  return { policy: '', relay: '', decisionPath: [] };
+}
+
+// 仅提取各叶节点的协议类型及主要策略组当前选中状态，不泄露任何节点地址或凭据
+async function getPolicyTopology(decisionPath) {
+  const groupsRes = await httpApiGet('/v1/policy_groups', 800);
+  const protoMap = {};
+  if (!groupsRes || typeof groupsRes !== 'object') {
+    return { protoMap, groupBadges: [] };
+  }
+
+  const groupNames = Object.keys(groupsRes);
+  for (let i = 0; i < groupNames.length; i++) {
+    const items = groupsRes[groupNames[i]];
+    if (!Array.isArray(items)) continue;
+    for (let j = 0; j < items.length; j++) {
+      const item = items[j];
+      if (!item || !item.name || !item.typeDescription) continue;
+      const t = String(item.typeDescription).trim();
+      if (!/策略组|Policy Group|Smart|Select|URL-Test|Fallback|Load-Balance/i.test(t)) {
+        protoMap[item.name] = t;
+      }
+    }
+  }
+
+  let aiDivergeBadge = '';
+  if (showGroupStatus) {
+    const cleanGroup = (name) => String(name || '')
+      .replace(/^[\u{1F1E6}-\u{1F1FF}]{2}\s*/u, '')
+      .replace(/^[^\u4e00-\u9fffA-Za-z0-9]+\s*/u, '')
+      .replace(/代理|服务/g, '')
+      .trim();
+
+    const activeTarget = Array.isArray(decisionPath) && decisionPath.length > 0
+      ? cleanGroup(decisionPath[decisionPath.length - 1])
+      : '';
+
+    const aiGroup = groupNames.find(name => /(?:^|\s)AI(?:\s|$)|AI\s*服务/i.test(name));
+    if (aiGroup && (!Array.isArray(decisionPath) || decisionPath[0] !== aiGroup)) {
+      const sel = await httpApiGet('/v1/policy_groups/select?group_name=' + encodeURIComponent(aiGroup), 600);
+      const aiTarget = sel && sel.policy ? cleanGroup(sel.policy) : '';
+      // 仅当 AI 分流落向的策略组与当前主出口组不同时提示，避免常规情况下上下重复
+      if (aiTarget && activeTarget && aiTarget !== activeTarget) {
+        aiDivergeBadge = `AI → ${aiTarget}`;
+      }
+    }
+  }
+
+  return { protoMap, aiDivergeBadge };
+}
+
+// 识别中转 + WireGuard 落地命名语义（例: "🇺🇸 DMIT｜美西落地" -> "DMIT ➔ 美西落地"）
+function parseNodeTopology(policyName) {
+  const cleanName = String(policyName || '')
+    .replace(/^[\u{1F1E6}-\u{1F1FF}]{2}\s*/u, '')
+    .trim();
+  const sepMatch = cleanName.split(/[｜|]/).map(s => s.trim()).filter(Boolean);
+
+  if (sepMatch.length >= 2 && /落地/.test(sepMatch[1])) {
+    return {
+      isLanding: true,
+      relayLabel: sepMatch[0],
+      landingRole: sepMatch[1],
+      relaySummary: `${sepMatch[0]} ➔ ${sepMatch[1]}`
+    };
+  }
+
+  return {
+    isLanding: false,
+    relayLabel: '',
+    landingRole: '',
+    relaySummary: ''
+  };
 }
 
 // 主流程
@@ -367,12 +512,14 @@ function getRecentPolicy(probeToken) {
   ];
 
   const [direct, proxyExit, baiduRTT, nodeRTT] = await Promise.all(tasks);
-  const { policy, relay } = await getRecentPolicy(probeToken);
+  const { policy, relay, decisionPath } = await getRecentPolicy(probeToken);
+  const { aiDivergeBadge } = await getPolicyTopology(decisionPath);
 
-  // 3. 判定直连或代理模式并组装格式化文本
+  // 3. 判定直连、原生链式或中转+WireGuard落地模式并组装文本
   const sameExit = Boolean(proxyExit && direct && proxyExit.ip === direct.ip);
   const isDirectMode = policy === 'DIRECT' || sameExit;
   const activeRelay = !isDirectMode ? relay : '';
+  const topology = !isDirectMode ? parseNodeTopology(policy) : { isLanding: false, relaySummary: '' };
   const flag = isDirectMode ? '🔀' : (proxyExit ? getFlag(proxyExit.countryCode) : '🌐');
 
   const directLoc = direct ? formatLoc(direct.province, direct.city) : '';
@@ -381,42 +528,52 @@ function getRecentPolicy(probeToken) {
     : '信息获取失败';
 
   let proxySummary = '信息获取失败';
+  let proxyASN = '';
   if (isDirectMode) {
     proxySummary = '未启用代理';
   } else if (proxyExit) {
-    proxySummary = formatDetailedLoc(proxyExit.country, proxyExit.region, proxyExit.city) || '境外出口';
+    const locText = formatDetailedLoc(proxyExit.country, proxyExit.region, proxyExit.city) || '境外出口';
+    const ispText = showISP ? cleanProxyISP(proxyExit.org, proxyExit.isp, proxyExit.asn) : '';
+    proxyASN = proxyExit.asn ? String(proxyExit.asn) : '';
+    proxySummary = ispText ? `${locText} · ${ispText}` : locText;
   }
 
-  // 实际节点行：仅在探测失败时显示未识别，不再回退显示上层策略组。
+  // 实际节点行合并链式/中转与落地信息，不显示协议名称，避免冗余
   const policyStr = policy === 'DIRECT'
     ? '直连'
     : (policy || (sameExit ? '直连' : '未识别'));
-
-  // 4. 层次化分段排版（两段式，中间空行，呼吸感更足）
-  const routeSection = [
-    `🇨🇳 直连：${directSummary}`,
-    ...(activeRelay ? [`🔀 前置：${activeRelay}`] : []),
-    `${flag} 代理：${proxySummary}`
-  ];
-
-  const accessType = formatAccessType(ssid, radio, primaryInterface);
-  const infoSection = [
-    `🚀 节点：${policyStr}`,
-    `📡 接入：${accessType}`
-  ];
-
-  if (showRTT) {
-    const baiduStr = baiduRTT !== null ? `${baiduRTT} 毫秒` : '超时';
-    const nodeStr = nodeRTT !== null ? `${nodeRTT} 毫秒` : '超时';
-    const baiduDot = getHealthDot(baiduRTT);
-    const nodeDot = getHealthDot(nodeRTT);
-    infoSection.push(`🐾 国内延迟：${baiduStr} ${baiduDot}`);
-    infoSection.push(`☁️ 代理延迟：${nodeStr} ${nodeDot}`);
+  let nodeDisplay = policyStr;
+  if (!isDirectMode && policy) {
+    if (activeRelay) {
+      nodeDisplay = `${activeRelay} ➔ ${policyStr}`;
+    } else if (topology.isLanding) {
+      nodeDisplay = topology.relaySummary;
+    }
   }
 
-  // 链路信息与策略测速之间空一行分隔
-  const panelContent = [routeSection.join('\n'), infoSection.join('\n')].join('\n\n');
-  const panelTitle = `📶 ${accessType}`;
+  // 4. 紧凑无重复排版：标题固定为 🌐 网络信息，正文只保留 直连 / 落地(或代理) / 节点
+  const exitLabel = topology.isLanding ? '落地' : '代理';
+  const accessType = formatAccessType(ssid, radio, primaryInterface);
+  const lines = [
+    `🇨🇳 直连：${directSummary}`,
+    `${flag} ${exitLabel}：${proxySummary}`,
+    `🚀 节点：${nodeDisplay}`
+  ];
+
+  if (aiDivergeBadge) {
+    lines.push(`🤖 分流：${aiDivergeBadge}`);
+  }
+
+  if (showRTT) {
+    const baiduStr = baiduRTT !== null ? `${baiduRTT}ms ${getHealthDot(baiduRTT)}` : '超时 ❌';
+    const nodeStr = nodeRTT !== null ? `${nodeRTT}ms ${getHealthDot(nodeRTT)}` : '超时 ❌';
+    lines.push(`⏱️ 延迟：国内 ${baiduStr} · 代理 ${nodeStr}`);
+  }
+
+  const panelContent = lines.join('\n');
+  const panelTitle = '🌐 网络信息';
+
+  const effectiveRelayKey = activeRelay || topology.relaySummary || '';
 
   // 5. 网络变动事件处理 (Event: network-changed)
   if (isEvent) {
@@ -428,36 +585,39 @@ function getRecentPolicy(probeToken) {
 
     const prevProxyIP = lastState ? (lastState.proxyIP !== undefined ? lastState.proxyIP : (lastState.landingIP || '')) : '';
     const prevRelay = lastState ? (lastState.relay || '') : '';
+    const prevASN = lastState ? (lastState.proxyASN || '') : '';
     const currentState = {
       ssid: ssid,
       interface: primaryInterface,
       directIP: direct ? direct.ip : (lastState ? lastState.directIP : ''),
       proxyIP: proxyExit ? proxyExit.ip : prevProxyIP,
-      relay: activeRelay,
+      proxyASN: proxyASN || prevASN,
+      relay: effectiveRelayKey,
       policy: policyStr
     };
 
     const isChanged = Boolean(lastState) && (
-                      lastState.ssid !== currentState.ssid || 
-                      lastState.interface !== currentState.interface ||
-                      lastState.directIP !== currentState.directIP || 
-                      prevProxyIP !== currentState.proxyIP ||
-                      prevRelay !== currentState.relay ||
-                      lastState.policy !== currentState.policy);
+      lastState.ssid !== currentState.ssid ||
+      lastState.interface !== currentState.interface ||
+      lastState.directIP !== currentState.directIP ||
+      prevProxyIP !== currentState.proxyIP ||
+      prevASN !== currentState.proxyASN ||
+      prevRelay !== currentState.relay ||
+      lastState.policy !== currentState.policy
+    );
 
     $persistentStore.write(JSON.stringify(currentState), 'network_info_last_state');
     if (isChanged && arg.NOTIFY === '1') {
-        const subTitle = `${accessType} ｜ ${policyStr}`;
-        const notifyLines = [
-          `直连：${directSummary}`,
-          ...(activeRelay ? [`前置：${activeRelay}`] : []),
-          `代理：${proxySummary}`,
-          `节点：${policyStr}`
-        ];
-        if (showRTT) {
-          notifyLines.push(`延迟：国内 ${baiduRTT !== null ? `${baiduRTT} 毫秒` : '超时'}，代理 ${nodeRTT !== null ? `${nodeRTT} 毫秒` : '超时'}`);
-        }
-        $notification.post('网络环境已变动', subTitle, notifyLines.join('\n'));
+      const subTitle = `${accessType} ｜ ${nodeDisplay}`;
+      const notifyLines = [
+        `直连：${directSummary}`,
+        `${exitLabel}：${proxySummary}`
+      ];
+      if (aiDivergeBadge) notifyLines.push(`分流：${aiDivergeBadge}`);
+      if (showRTT) {
+        notifyLines.push(`延迟：国内 ${baiduRTT !== null ? `${baiduRTT}ms` : '超时'} · 代理 ${nodeRTT !== null ? `${nodeRTT}ms` : '超时'}`);
+      }
+      $notification.post('网络环境已变动', subTitle, notifyLines.join('\n'));
     }
     $done();
     return;
@@ -470,7 +630,8 @@ function getRecentPolicy(probeToken) {
       interface: primaryInterface,
       directIP: direct ? direct.ip : '',
       proxyIP: proxyExit ? proxyExit.ip : '',
-      relay: activeRelay,
+      proxyASN,
+      relay: effectiveRelayKey,
       policy: policyStr
     }), 'network_info_last_state');
   } catch (e) {}
