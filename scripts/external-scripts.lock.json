@@ -19,11 +19,9 @@
   },
   {
     "module": "12306-adblock.sgmodule",
-    "url": "https://kelee.one/Resource/JavaScript/12306/12306_remove_ads.js",
-    "sha256": null,
-    "pinned": false,
-    "verification_error": "HTTPError",
-    "exception_reason": "Upstream site returns HTTP 403; no verified immutable source available. Retained for compatibility; requires upstream versioned source before removal of exception."
+    "url": "https://raw.githubusercontent.com/zirawell/R-Store/6f0b69c1c1fc9e77708ccd83a75df1d0d33a2619/Res/Scripts/AntiAd/mgw.js",
+    "sha256": "f243228a5973a6d9ddbc56f13c7a63765c066386b23ec2d5304c4bdfefeea6f7",
+    "pinned": true
   },
   {
     "module": "ximalaya-adblock.sgmodule",
