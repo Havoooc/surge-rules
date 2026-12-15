@@ -35,3 +35,7 @@ IP-CIDR6,2602:f656:5::2a3/128,no-resolve
 DOMAIN,us-nosla-1.havooc.cc
 IP-CIDR,154.26.242.74/32,no-resolve
 IP-CIDR6,2602:fce1:408:5a4::1/128,no-resolve
+
+# DMIT 管理入口：避免 SSH 被 FINAL 代理后回连节点自身
+DOMAIN,us-dmit-1.havooc.cc
+IP-CIDR,179.255.145.43/32,no-resolve
