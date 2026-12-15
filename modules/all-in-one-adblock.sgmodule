@@ -1,10 +1,10 @@
 #!name=Havoc全能去广告合集
-#!desc=版本 v2026.12.11.1｜整合仓库内去广告模块、HTTPDNS 稳妥拦截与国内银行 VPN 兼容；保留独立模块以便排错和回退。
+#!desc=版本 v2026.12.15.1｜整合仓库内去广告模块、HTTPDNS 稳妥拦截与国内银行 VPN 兼容；保留独立模块以便排错和回退。
 #!author=Havoooc
 #!category=去广告
 #!homepage=https://github.com/Havoooc/surge-rules
 #!icon=https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Advertising.png
-#!date=2026-12-11
+#!date=2026-12-15
 #!arguments=贴吧隐藏推荐页视频帖子:false
 #!arguments-desc=- 贴吧隐藏推荐页视频帖子：[true, false]，默认关闭。
 
@@ -19,13 +19,6 @@ always-real-ip = %APPEND% *.cmbchina.com, *.kfc.com.cn, *.pingan.com.cn, easy-lo
 [Rule]
 # > 12306去广告
 DOMAIN,ad.12306.cn,DIRECT,extended-matching
-
-# > 高德地图去广告
-# 阻止 QUIC 避免穿透 MITM
-AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN-SUFFIX,amap.com)),REJECT-NO-DROP
-# 高德专用广告素材 CDN；不拦截通用地图瓦片和 AMDC。
-DOMAIN,free-aos-cdn-image.amap.com,REJECT,extended-matching,pre-matching
-DOMAIN-SUFFIX,v.smtcdns.com,REJECT,extended-matching,pre-matching
 
 # > 国内银行 VPN 兼容
 # 农业银行已公开验证的代理环境探测接口
@@ -167,15 +160,6 @@ DOMAIN,wxsmsdy.video.qq.com,REJECT
 DOMAIN,ads-shopping.shouqianba.com,REJECT
 DOMAIN,ad.maoyan.com,REJECT
 
-# > 微博去广告
-# 阻止 QUIC 避免穿透 MITM
-AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN-SUFFIX,weibo.cn)),REJECT-NO-DROP
-AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN-SUFFIX,weibo.com)),REJECT-NO-DROP
-# 微博广告与追踪 SDK
-DOMAIN,sdkapp.uve.weibo.com,REJECT
-DOMAIN,adstrategy.biz.weibo.com,REJECT
-DOMAIN,kad.uve.weibo.com,REJECT
-
 # > 闲鱼去广告
 # 明确的闲鱼广告素材域名；不拦截通用淘宝/阿里 HTTPDNS，避免启动重试
 DOMAIN-SUFFIX,iyes.youku.com,REJECT
@@ -231,15 +215,6 @@ DOMAIN-SUFFIX,xdcs-collector.ximalaya.com,REJECT,extended-matching,pre-matching
 ^https?:\/\/.*\.ximalaya\.com\/ting\/(?:loading|feed|home)? - reject
 
 [Map Local]
-# > 高德地图去广告
-# 开屏专用接口
-^https:\/\/amap-aos-info-nogw\.amap\.com\/ws\/aos\/alimama\/splash_screen_rt\/?(?:\?.*)?$ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
-# m5 开屏接口交给上游脚本清零广告时间，保留响应结构，减少重试。
-# 搜索广告提示、推广热词与横幅
-^https:\/\/m5\.amap\.com\/ws\/shield\/search_poi\/tips_adv(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json"
-^https:\/\/m5\.amap\.com\/ws\/shield\/search\/new_hotword(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json"
-^https:\/\/oss\.amap\.com\/ws\/banner\/lists\/?(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json"
-
 # > 百度网盘去广告
 # 任务、活动、广告和推荐位
 ^https:\/\/pan\.baidu\.com\/api\/taskscore\/tasklist(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json"
@@ -452,11 +427,6 @@ DOMAIN-SUFFIX,xdcs-collector.ximalaya.com,REJECT,extended-matching,pre-matching
 # 微信公众号文章内广告、返利商品、相关阅读与推荐推广
 ^https:\/\/mp\.weixin\.qq\.com\/mp\/relatedsearchword data-type=text data="{}" status-code=200 header="Content-Type:application/json"
 
-# > 微博去广告
-# 微博开屏与广告投放配置
-^https?:\/\/sdkapp\.uve\.weibo\.com\/interface\/sdk\/sdkad\.php data-type=text data="{}" status-code=200 header="Content-Type:application/json"
-^https?:\/\/wbapp\.uve\.weibo\.com\/wbapplua\/wbpullad\.lua data-type=text data="{}" status-code=200 header="Content-Type:application/json"
-
 # > 闲鱼去广告
 # 仅拦截明确广告/运营接口；保留商品推荐和购买推荐，避免重试与业务缺失
 ^https:\/\/(?:g-)?acs\.m\.goofish\.com\/gw\/mtop\.taobao\.idlecommerce\.splash\.ads\/ data-type=text data="{}" status-code=200 header="Content-Type: application/json"
@@ -500,12 +470,6 @@ DOMAIN-SUFFIX,xdcs-collector.ximalaya.com,REJECT,extended-matching,pre-matching
 [Body Rewrite]
 # > 12306去广告
 http-response-jq ^https:\/\/ad\.12306\.cn\/ad\/ser\/getAdList$ 'delpaths([["materialsList"],["advertParam"]])'
-
-# > 高德地图去广告
-# 仅删除已知营销字段，保留搜索及业务响应
-http-response-jq ^https:\/\/m5\.amap\.com\/ws\/shield\/search_business\/process\/marketingOperationStructured(?:\?|$) 'if type == "object" then delpaths([["data","commonMaterial"],["data","tipsOperationLocation"],["data","resourcePlacement"],["obj","data","resourcePlacement"]]) else . end'
-# 打车订单详情：只移除弹窗字段
-http-response-jq ^https:\/\/m5-zb\.amap\.com\/ws\/sharedtrip\/taxi\/order_detail_car_tips(?:\?|$) 'if type == "object" then delpaths([["data","carTips","data","popupInfo"]]) else . end'
 
 # > 哔哩哔哩去广告
 # iPad端番剧推荐列表上方广告
@@ -568,12 +532,6 @@ http-response-jq ^https:\/\/app\.zhuanzhuan\.com\/zz\/transfer\/getmyprofilev3$ 
 # > 12306去广告
 12306-应用内去广告 = type=http-request,pattern=^https:\/\/mobile\.12306\.cn\/otsmobile\/app\/mgs\/mgw\.htm$,script-path=https://kelee.one/Resource/JavaScript/12306/12306_remove_ads.js
 
-# > 高德地图去广告
-# 开屏接口：脚本将广告展示时间归零，并清理新版开屏配置。
-高德-开屏广告 = type=http-response,pattern=^https:\/\/m5(?:-x)?\.amap\.com\/ws\/valueadded\/alimama\/splash_screen\/?(?:\?.*)?$,requires-body=1,max-size=2097152,timeout=10,script-path=https://raw.githubusercontent.com/Havoooc/surge-rules/main/scripts/amap-adblock.js
-高德-动态配置 = type=http-response,pattern=^https:\/\/m5\.amap\.com\/ws\/shield\/frogserver\/aocs\/updatable\/(?:1|new)(?:\?.*)?$,requires-body=1,max-size=3145728,timeout=10,script-path=https://raw.githubusercontent.com/Havoooc/surge-rules/main/scripts/amap-adblock.js
-高德-业务净化 = type=http-response,pattern=^https:\/\/m5\.amap\.com\/ws\/(?:aos\/perception\/publicTravel\/beforeNavi|boss\/car\/order\/content_info|faas\/amap-navigation\/(?:card-service-plan-home|main-page)|shield\/dsp\/profile\/index\/nodefaasv3)(?:\?.*)?$,requires-body=1,max-size=3145728,timeout=10,script-path=https://raw.githubusercontent.com/Havoooc/surge-rules/main/scripts/amap-adblock.js
-
 # > 百度网盘去广告
 百度网盘-首页净化 = type=http-response,pattern=^https:\/\/pan\.baidu\.com\/feed\/kingkongdistrict(?:\?|$),requires-body=1,max-size=1048576,timeout=5,script-path=https://raw.githubusercontent.com/Havoooc/surge-rules/main/scripts/baidunetdisk-adblock.js
 
@@ -629,10 +587,6 @@ http-response-jq ^https:\/\/app\.zhuanzhuan\.com\/zz\/transfer\/getmyprofilev3$ 
 # 根据 Rpid 精准拒绝已知广告位；修正旧规则无法匹配 HTTPS 的问题
 移除航旅纵横广告 = type=http-request, pattern=^https?:\/\/(?:114\.115\.217\.129|(?:bkclient|umerp|home)\.umetrip\.com(?:\.cn)?)\/gateway\/api\/umetrip\/native(?:\?.*)?$, script-path=https://raw.githubusercontent.com/Havoooc/surge-rules/main/scripts/umetrip-remove-ads.js, requires-body=false, timeout=10
 
-# > 微博去广告
-# 时间线广告与热门推荐净化
-微博-时间线净化 = type=http-response,pattern=^https?:\/\/api\.weibo\.cn\/2\/(?:statuses\/(?:unread_hot_timeline|friends_timeline|unread_friends_timeline)|groups\/timeline)(?:\?.*)?$,requires-body=1,max-size=3145728,timeout=10,script-path=https://raw.githubusercontent.com/Havoooc/surge-rules/main/scripts/weibo-adblock.js
-
 # > 喜马拉雅去广告
 # 首页与分类净化、横幅与动态净化
 喜马拉雅-分类净化 = type=http-response,pattern=^https?:\/\/.*\.ximalaya\.com\/discovery-category\/customCategories,requires-body=1,max-size=0,timeout=10,script-path=https://raw.githubusercontent.com/ddgksf2013/Scripts/314f61060a4c72c8a8b9f6b2ff457c8d35abbdac/ximalaya_json.js
@@ -645,4 +599,4 @@ http-response-jq ^https:\/\/app\.zhuanzhuan\.com\/zz\/transfer\/getmyprofilev3$ 
 知乎-信息流去广告 = type=http-response,pattern=^https:\/\/api\.zhihu\.com\/(?:moments\/recommend|moments_v3|topstory\/recommend|(?:v4\/)?questions\/\d+\/(?:answers|feeds)|bazaar\/vip_tab\/header|(?:v4\/)?answers\/\d+\/recommendations|articles\/\d+\/recommendation)(?:\?|$),requires-body=1,max-size=2097152,timeout=5,script-path=https://raw.githubusercontent.com/Havoooc/surge-rules/main/scripts/zhihu-adblock.js
 
 [MITM]
-hostname = %APPEND% ad.12306.cn, mobile.12306.cn, amap-aos-info-nogw.amap.com, m5.amap.com, m5-x.amap.com, m5-zb.amap.com, oss.amap.com, pan.baidu.com, biliverse.github.io, manga.bilibili.com, api.live.bilibili.com, api.vc.bilibili.com, app.bilibili.com, app.biliapi.net, app.biliapi.com, api.bilibili.com, api.biliapi.net, grpc.biliapi.net, cm.bilibili.com, adtrack.qianwen.com, tkio-redirect.solar-engine.com, api.coolapk.com, m.ctrip.com, mbd.baidu.com, mapi.dianping.com, www.dpfile.com, res.xiaojukeji.com, aweme.snssdk.com, api5-normal-lq.amemv.com, api5-normal-m.amemv.com, zlink.ugsdk.cn, emdcadvertise.eastmoney.com, emdcadvertisepj.eastmoney.com, swdlcdn.eastmoney.com, choicegw2.eastmoney.com, acs-m.freshippo.com, jad-api.jin10.com, common-open-api.jin10.com, search-open-api.jin10.com, cdn.jin10.com, *.z3c.jin10.com, res.kfc.com.cn, capi.lkcoffee.com, apimobile.meituan.com, cdb.meituan.com, flowplus.meituan.net, img.meituan.net, mall.meituan.com, p*.meituan.net, portal-portm.meituan.com, s3plus.meituan.net, sqt.meituan.com, wmapi.meituan.com, home.mi.com, interface.music.163.com, interface3.music.163.com, haojia-api.smzdm.com, app-api.smzdm.com, homepage-api.smzdm.com, s-api.smzdm.com, user-api.smzdm.com, article-api.smzdm.com, post.m.smzdm.com, www.smzdm.com, haojia.m.smzdm.com, nr-op.elemecdn.com, g.alicdn.com, tiebac.baidu.com, c.tieba.baidu.com, 114.115.217.129, home.umetrip.com, umerp.umetrip.com, umerp.umetrip.com.cn, bkclient.umetrip.com, bkclient.umetrip.com.cn, oss.umetrip.com, mapi.appvipshop.com, mcsp.cloudpnr.com, saas-ad.cloudpnr.com, rms.meituan.com, dsp.fcbox.com, webchatapp.fcbox.com, app.95504.net, minipro.95504.net, ne.gdsz.sinopec.com, flow.dmall.com, api.yonghuivip.com, activity.yonghuivip.com, 3pp.starbucks.com.cn, api.mcd.cn, mxsa.mxbc.net, tm-api.pin-dao.cn, ads.ishansong.com, ump.ems.com.cn, minicap.caocaokeji.cn, r2.gzyct.com, api.kuaidihelp.com, supplier-api.imdada.cn, hdgateway.zto.com, qapi.huolala.cn, gw-passenger-wap.01zhuanche.com, passengerapi.saicmobility.com, passenger.t3go.cn, as.xiaojukeji.com, wxs-weixin.sd.zhumanggroup.com, s.jiediankeji.com, aag.enmonster.com, ad.xiaotucc.com, api-marketing.zhinengxiyifang.cn, api-fouth-mem.huazhu.com, wxapp.bestwehotel.com, wx.bthhotels.com, ad.maoyan.com, wx.maoyan.com, api.hengdianfilm.com, mkt-gateway.tuhu.cn, mp.weixin.qq.com, api.weibo.cn, sdkapp.uve.weibo.com, wbapp.uve.weibo.com, acs.m.goofish.com, g-acs.m.goofish.com, *.ximalaya.com, *.xmcdn.com, api.zhihu.com, www.zhihu.com, zhida.zhihu.com, appcloud2.zhihu.com, app.zhuanzhuan.com
+hostname = %APPEND% ad.12306.cn, mobile.12306.cn, pan.baidu.com, biliverse.github.io, manga.bilibili.com, api.live.bilibili.com, api.vc.bilibili.com, app.bilibili.com, app.biliapi.net, app.biliapi.com, api.bilibili.com, api.biliapi.net, grpc.biliapi.net, cm.bilibili.com, adtrack.qianwen.com, tkio-redirect.solar-engine.com, api.coolapk.com, m.ctrip.com, mbd.baidu.com, mapi.dianping.com, www.dpfile.com, res.xiaojukeji.com, aweme.snssdk.com, api5-normal-lq.amemv.com, api5-normal-m.amemv.com, zlink.ugsdk.cn, emdcadvertise.eastmoney.com, emdcadvertisepj.eastmoney.com, swdlcdn.eastmoney.com, choicegw2.eastmoney.com, acs-m.freshippo.com, jad-api.jin10.com, common-open-api.jin10.com, search-open-api.jin10.com, cdn.jin10.com, *.z3c.jin10.com, res.kfc.com.cn, capi.lkcoffee.com, apimobile.meituan.com, cdb.meituan.com, flowplus.meituan.net, img.meituan.net, mall.meituan.com, p*.meituan.net, portal-portm.meituan.com, s3plus.meituan.net, sqt.meituan.com, wmapi.meituan.com, home.mi.com, interface.music.163.com, interface3.music.163.com, haojia-api.smzdm.com, app-api.smzdm.com, homepage-api.smzdm.com, s-api.smzdm.com, user-api.smzdm.com, article-api.smzdm.com, post.m.smzdm.com, www.smzdm.com, haojia.m.smzdm.com, nr-op.elemecdn.com, g.alicdn.com, tiebac.baidu.com, c.tieba.baidu.com, 114.115.217.129, home.umetrip.com, umerp.umetrip.com, umerp.umetrip.com.cn, bkclient.umetrip.com, bkclient.umetrip.com.cn, oss.umetrip.com, mapi.appvipshop.com, mcsp.cloudpnr.com, saas-ad.cloudpnr.com, rms.meituan.com, dsp.fcbox.com, webchatapp.fcbox.com, app.95504.net, minipro.95504.net, ne.gdsz.sinopec.com, flow.dmall.com, api.yonghuivip.com, activity.yonghuivip.com, 3pp.starbucks.com.cn, api.mcd.cn, mxsa.mxbc.net, tm-api.pin-dao.cn, ads.ishansong.com, ump.ems.com.cn, minicap.caocaokeji.cn, r2.gzyct.com, api.kuaidihelp.com, supplier-api.imdada.cn, hdgateway.zto.com, qapi.huolala.cn, gw-passenger-wap.01zhuanche.com, passengerapi.saicmobility.com, passenger.t3go.cn, as.xiaojukeji.com, wxs-weixin.sd.zhumanggroup.com, s.jiediankeji.com, aag.enmonster.com, ad.xiaotucc.com, api-marketing.zhinengxiyifang.cn, api-fouth-mem.huazhu.com, wxapp.bestwehotel.com, wx.bthhotels.com, ad.maoyan.com, wx.maoyan.com, api.hengdianfilm.com, mkt-gateway.tuhu.cn, mp.weixin.qq.com, acs.m.goofish.com, g-acs.m.goofish.com, *.ximalaya.com, *.xmcdn.com, api.zhihu.com, www.zhihu.com, zhida.zhihu.com, appcloud2.zhihu.com, app.zhuanzhuan.com

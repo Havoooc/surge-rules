@@ -1,9 +1,8 @@
 {
-  "version": "2026.12.11.1",
-  "date": "2026-12-11",
+  "version": "2026.12.15.1",
+  "date": "2026-12-15",
   "modules": [
     "12306-adblock.sgmodule",
-    "amap-adblock.sgmodule",
     "baidunetdisk-adblock.sgmodule",
     "bank-vpn-compat.sgmodule",
     "bilibili-adblock.sgmodule",
@@ -30,7 +29,6 @@
     "vipshop-adblock.sgmodule",
     "wechat-miniprograms-ads-stable.sgmodule",
     "wechat-mp-adblock.sgmodule",
-    "weibo-adblock.sgmodule",
     "xianyu-adblock.sgmodule",
     "ximalaya-adblock.sgmodule",
     "zhihu-adblock.sgmodule",
