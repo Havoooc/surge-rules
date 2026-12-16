@@ -39,3 +39,4 @@ IP-CIDR6,2602:fce1:408:5a4::1/128,no-resolve
 # DMIT 管理入口：避免 SSH 被 FINAL 代理后回连节点自身
 DOMAIN,us-dmit-1.havooc.cc
 IP-CIDR,179.255.145.43/32,no-resolve
+IP-CIDR6,2605:52c0:1:8de:be24:11ff:fedf:a51b/128,no-resolve
