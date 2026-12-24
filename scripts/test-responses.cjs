@@ -106,38 +106,38 @@ async function runNetworkInfoCase({ name, argument = 'NOTIFY=1&RTT=0&ISP=1&GROUP
   assert.doesNotMatch(wgCase.result.content, /无线网络|Snell|BBH Fiber|📡 接入|🤖 分流/);
 
   const fallbackCase = await runNetworkInfoCase({
-    name: 'ipsb-fallback-jp',
+    name: 'ipsb-fallback-us-direct',
     routes: [
       ['https://dashi.163.com/', () => ({ body: { result: { ip: '1.2.3.4', country: '中国', province: '浙江省', city: '杭州市', isp: 'China Mobile' } } })],
       ['https://ipwho.is/', () => ({ err: 'timeout' })],
-      ['https://api.ip.sb/geoip', () => ({ body: { ip: '45.142.125.101', country_code: 'JP', country: 'Japan', region: '東京都', city: '東京都', organization: 'xTom Japan Corporation', asn: 3258 } })]
+      ['https://api.ip.sb/geoip', () => ({ body: { ip: '179.255.145.43', country_code: 'US', country: 'United States', region: 'California', city: 'Los Angeles', organization: 'DMIT Cloud Services', asn: 906 } })]
     ],
     httpApi: (path, probeUrl) => {
       if (path === '/v1/requests/recent') {
         return {
           requests: [{
             URL: probeUrl,
-            policyName: '🇯🇵 日本节点',
+            policyName: '🇺🇸 美国直连',
             notes: [
-              '23:13:08 [Rule] Policy decision path: 🚀 日常代理 -> 🇯🇵 日本节点',
-              '23:13:08 [Connector] Set up connection #0 via 🇯🇵 V.PS｜直连'
+              '23:13:08 [Rule] Policy decision path: 🚀 日常代理 -> 🇺🇸 美国直连',
+              '23:13:08 [Connector] Set up connection #0 via 🇺🇸 DMIT｜直连'
             ]
           }]
         };
       }
       if (path === '/v1/policy_groups') {
         return {
-          '🚀 日常代理': [{ name: '🇯🇵 日本节点', typeDescription: 'Smart 策略组' }],
+          '🚀 日常代理': [{ name: '🇺🇸 美国直连', typeDescription: 'Smart 策略组' }],
           '🤖 AI 服务': [{ name: '🇺🇸 美国落地', typeDescription: 'Smart 策略组' }],
-          '🇯🇵 日本节点': [{ name: '🇯🇵 V.PS｜直连', typeDescription: 'Snell' }]
+          '🇺🇸 美国直连': [{ name: '🇺🇸 DMIT｜直连', typeDescription: 'VLESS' }]
         };
       }
       if (path.startsWith('/v1/policy_groups/select')) return { policy: '🇺🇸 美国落地' };
       return null;
     }
   });
-  assert.match(fallbackCase.result.content, /🇯🇵 代理：东京 · xTom Japan \(AS3258\)/);
-  assert.match(fallbackCase.result.content, /🚀 节点：🇯🇵 V\.PS｜直连$/m);
+  assert.match(fallbackCase.result.content, /🇺🇸 代理：加州 洛杉矶 · DMIT \(AS906\)/);
+  assert.match(fallbackCase.result.content, /🚀 节点：🇺🇸 DMIT｜直连$/m);
   assert.match(fallbackCase.result.content, /🤖 分流：AI → 美国落地/);
 
   const eventCase = await runNetworkInfoCase({
