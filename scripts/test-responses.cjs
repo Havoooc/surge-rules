@@ -74,7 +74,7 @@ async function runNetworkInfoCase({ name, argument = 'NOTIFY=1&RTT=0&ISP=1&GROUP
     name: 'wireguard-landing',
     routes: [
       ['https://dashi.163.com/', () => ({ body: { result: { ip: '1.2.3.4', country: '中国', province: '浙江省', city: '杭州市', isp: 'China Mobile' } } })],
-      ['https://ipwho.is/', () => ({ body: { success: true, ip: '38.134.116.196', country_code: 'US', country: '美国', region: '加利福尼亚州', city: '洛杉矶', connection: { asn: 174, org: 'BBH Fiber', isp: 'Cogent Communications, LLC' } } })]
+      ['https://ipwho.is/', () => ({ body: { success: true, ip: '198.51.100.10', country_code: 'US', country: '美国', region: '加利福尼亚州', city: '洛杉矶', connection: { asn: 174, org: 'BBH Fiber', isp: 'Cogent Communications, LLC' } } })]
     ],
     httpApi: (path, probeUrl) => {
       if (path === '/v1/requests/recent') {
@@ -148,7 +148,7 @@ async function runNetworkInfoCase({ name, argument = 'NOTIFY=1&RTT=0&ISP=1&GROUP
         ssid: '',
         interface: 'pdp_ip0',
         directIP: '9.9.9.9',
-        proxyIP: '38.134.116.196',
+        proxyIP: '198.51.100.10',
         proxyASN: '174',
         relay: 'Nosla ➔ 美西落地',
         policy: '🇺🇸 Nosla｜美西落地'
@@ -156,7 +156,7 @@ async function runNetworkInfoCase({ name, argument = 'NOTIFY=1&RTT=0&ISP=1&GROUP
     },
     routes: [
       ['https://dashi.163.com/', () => ({ body: { result: { ip: '1.2.3.4', country: '中国', province: '浙江省', city: '杭州市', isp: 'China Mobile' } } })],
-      ['https://ipwho.is/', () => ({ body: { success: true, ip: '38.134.116.196', country_code: 'US', country: '美国', region: '加利福尼亚州', city: '洛杉矶', connection: { asn: 174, org: 'BBH Fiber', isp: 'Cogent Communications, LLC' } } })]
+      ['https://ipwho.is/', () => ({ body: { success: true, ip: '198.51.100.10', country_code: 'US', country: '美国', region: '加利福尼亚州', city: '洛杉矶', connection: { asn: 174, org: 'BBH Fiber', isp: 'Cogent Communications, LLC' } } })]
     ],
     httpApi: (path, probeUrl) => {
       if (path === '/v1/requests/recent') {
