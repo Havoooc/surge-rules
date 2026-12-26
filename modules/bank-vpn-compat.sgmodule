@@ -1,18 +1,18 @@
 #!name=国内银行 VPN 兼容
-#!desc=兼容农行、建行/建行生活、中行、交行、邮储，并改善招行和平安银行的 Fake-IP 兼容；不解密银行流量
+#!desc=兼容农行、建行/建行生活、中行、交行、邮储、兴业银行，并改善招行和平安银行的 Fake-IP 兼容；不解密银行流量
 #!author=Havoc
 #!homepage=https://github.com/Havoooc/surge-rules
-#!date=2026-08-07
+#!date=2026-12-26
 
 [General]
 
 # 多个国内 App 共用的网络连通性检测；包括中行缤纷生活、光大及部分地方银行场景
-# 建行、中国银行和交通银行使用公开配置中反复出现的银行域名后缀
-skip-proxy = %APPEND% www.baidu.com, yunbusiness.ccb.com, www.abchina.com.cn, login-service.mobile-bank.psbc.com, mobile-bank.psbc.com, mbank.psbc.com, *.bankcomm.com, *.ccb.com, *.boc.cn
+# 建行、中国银行、交通银行和兴业银行（cib.com.cn / cibfintech.com）使用公开配置中反复出现的银行域名后缀
+skip-proxy = %APPEND% www.baidu.com, yunbusiness.ccb.com, www.abchina.com.cn, login-service.mobile-bank.psbc.com, mobile-bank.psbc.com, mbank.psbc.com, *.bankcomm.com, *.ccb.com, *.boc.cn, *.cib.com.cn, *.cibfintech.com
 
 # 避免运营商登录及部分金融 App 域名受到 Fake-IP 影响
-# 平安和招商银行仅加入 always-real-ip，不跳过规则策略，也不拦截业务接口
-always-real-ip = %APPEND% easy-login.10099.com.cn, id6.me, open.e.189.cn, *.pingan.com.cn, *.cmbchina.com
+# 平安和招商银行仅加入 always-real-ip，不跳过规则策略，也不拦截业务接口；兴业银行同步加入以绕过 Fake-IP 检测
+always-real-ip = %APPEND% easy-login.10099.com.cn, id6.me, open.e.189.cn, *.pingan.com.cn, *.cmbchina.com, *.cib.com.cn, *.cibfintech.com
 
 [Rule]
 
