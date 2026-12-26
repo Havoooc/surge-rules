@@ -4,7 +4,7 @@
 #!category=去广告
 #!homepage=https://github.com/Havoooc/surge-rules
 #!icon=https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Advertising.png
-#!date=2026-09-20
+#!date=2026-12-26
 
 [Body Rewrite]
 # 首页信息流场景净化
@@ -19,7 +19,7 @@ http-response-jq ^https:\/\/acs-m\.freshippo\.com\/gw\/mtop\.wdk\.render\.querym
 http-response-jq ^https:\/\/acs-m\.freshippo\.com\/gw\/(?:mtop\.wdk\.lbs\.location\.shopdecideapi\.decideformain|mtop\.wdk\.lbs\.location\.shopdecideapi\.decidebygeocode)\/ 'if .data?.groupList? then .data.groupList |= map(if .ext?.tabConfig? then .ext.tabConfig |= (.normalTabList = (.normalTabList | map(select(.code as $c | ["HOME", "CLASSIFY", "CART", "MY"] | any(. == $c)))) | .normalTabListB = (.normalTabListB | map(select(.code as $c | ["HOME", "CLASSIFY", "CART", "MY"] | any(. == $c))))) else . end) else . end'
 
 [Map Local]
-# 弹窗广告、悬浮挂件与猜你喜欢推荐（排除门店获取与搜索页面，保障核心购物）
+# 弹窗广告、悬浮挂件与猜你喜欢推荐（刻意排除门店获取 getshopinfolist 与搜索页 querysearchpage，保障核心购物）
 ^https:\/\/acs-m\.freshippo\.com\/gw\/mtop\.wdk\.sg\.queryinnerpage\/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
 ^https:\/\/acs-m\.freshippo\.com\/gw\/mtop\.wdk\.sg\.querysinglescene\/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
 ^https:\/\/acs-m\.freshippo\.com\/gw\/mtop\.wdk\.melon\.collocation\/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"

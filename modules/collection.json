@@ -1,5 +1,5 @@
 {
-  "version": "2026.12.26.2",
+  "version": "2026.12.26.3",
   "date": "2026-12-26",
   "modules": [
     "12306-adblock.sgmodule",
@@ -35,14 +35,6 @@
     "zhuanzhuan-adblock.sgmodule"
   ],
   "omit": {
-    "hema-adblock.sgmodule": {
-      "Map Local": [
-        "^https:\\/\\/acs-m\\.freshippo\\.com\\/gw\\/mtop\\.wdk\\.sg\\.queryinnerpage\\/ data-type=text data=\"{}\" status-code=200 header=\"Content-Type:application/json\"",
-        "^https:\\/\\/acs-m\\.freshippo\\.com\\/gw\\/mtop\\.wdk\\.sg\\.querysinglescene\\/ data-type=text data=\"{}\" status-code=200 header=\"Content-Type:application/json\"",
-        "^https:\\/\\/acs-m\\.freshippo\\.com\\/gw\\/mtop\\.wdk\\.melon\\.collocation\\/ data-type=text data=\"{}\" status-code=200 header=\"Content-Type:application/json\"",
-        "^https:\\/\\/acs-m\\.freshippo\\.com\\/gw\\/mtop\\.wdk\\.fc\\.recommend\\.feedscommondservice\\/ data-type=text data=\"{}\" status-code=200 header=\"Content-Type:application/json\""
-      ]
-    },
     "taobao-adblock.sgmodule": {
       "Rule": [
         "# 阻止 QUIC 避免穿透 MITM",
