@@ -11,8 +11,8 @@
 skip-proxy = %APPEND% www.baidu.com, yunbusiness.ccb.com, www.abchina.com.cn, login-service.mobile-bank.psbc.com, mobile-bank.psbc.com, mbank.psbc.com, *.bankcomm.com, *.ccb.com, *.boc.cn, *.cib.com.cn, *.cibfintech.com
 
 # 避免运营商登录及部分金融 App 域名受到 Fake-IP 影响
-# 平安和招商银行仅加入 always-real-ip，不跳过规则策略，也不拦截业务接口；兴业银行同步加入以绕过 Fake-IP 检测
-always-real-ip = %APPEND% easy-login.10099.com.cn, id6.me, open.e.189.cn, *.pingan.com.cn, *.cmbchina.com, *.cib.com.cn, *.cibfintech.com
+# 平安和招商银行仅加入 always-real-ip，不跳过规则策略，也不拦截业务接口；兴业银行及其精准 CDN CNAME 后缀（wsglb0 / wswebcdn / cloudcsp / wscvip）同步加入以绕过 Fake-IP 检测
+always-real-ip = %APPEND% easy-login.10099.com.cn, id6.me, open.e.189.cn, *.pingan.com.cn, *.cmbchina.com, *.cib.com.cn, *.cibfintech.com, *.cib.com.cn.wsglb0.com, *.cib.com.cn.wswebcdn.com, *.cib.com.cn.wswebcdn.com.chnc.cloudcsp.com, *.cib.com.cn.wscvip.cn
 
 [Rule]
 
