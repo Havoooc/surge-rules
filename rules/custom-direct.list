@@ -32,3 +32,6 @@ IP-CIDR6,2605:52c0:1:8de:be24:11ff:fedf:a51b/128,no-resolve
 # FXTransit 管理入口：避免 SSH 被 FINAL 代理后回连节点自身
 DOMAIN,us-fxtransit-1.havooc.cc
 IP-CIDR,152.175.116.238/32,no-resolve
+
+# 订阅分发入口：避免订阅刷新命中 FINAL 代理而被失效旧节点阻断
+DOMAIN,sub.havooc.cc
